@@ -1,98 +1,69 @@
-import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
-import { createGiftCardContractFromEnv, loadEnv, topupOnDevnet } from "./node.js";
-
-// Runnable entry point for `just dev` / `npm start` and the `create` / `redeem`
-// commands. It submits real transactions when the blueprint is bundled and the
-// required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
-//
-//   npm start                       # status: blueprint + env readiness
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
+import { getBundledAlwaysTrue, hasBundledBlueprint } from "./contract.js";
+import { createAlwaysTrueContractFromEnv, loadEnv } from "./node.js";
 
 function printStatus(): void {
   if (!hasBundledBlueprint()) {
-    console.log("No blueprint bundled.");
-    console.log(
-      "Build the on-chain component first:  just -f ../on-chain/Justfile build",
-    );
+    console.log("No blueprint bundled. Run npm run build first.");
     return;
   }
 
-  const { giftCard, redeem } = getBundledValidators();
+  const { spend, mint } = getBundledAlwaysTrue();
   console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
+  console.log(`  always_true.spend: ${spend.length} hex chars`);
+  console.log(`  always_true.mint : ${mint.length} hex chars`);
   console.log("");
 
   const env = loadEnv();
   if (env.ok) {
     console.log("Environment ready.");
     console.log("Run a transaction:");
-    console.log("  npx tsx src/cli.ts create <tokenName> <lovelace>");
-    console.log("  npx tsx src/cli.ts redeem <createTxHash>");
+    console.log("  npx tsx src/cli.ts lock <lovelace>");
+    console.log("  npx tsx src/cli.ts unlock <lockTxHash>");
   } else {
-    console.log("To submit transactions, set the following (see .env.example):");
+    console.log("To submit transactions, configure ../.env:");
     for (const key of env.missing) console.log(`  - ${key}`);
   }
 }
 
-function requireEnv() {
+async function requireEnv() {
   if (!hasBundledBlueprint()) {
-    throw new Error(
-      "No blueprint bundled. Build on-chain first: " +
-        "just -f ../on-chain/Justfile build",
-    );
+    throw new Error("No blueprint bundled. Run npm run build first.");
   }
   const env = loadEnv();
   if (!env.ok) {
-    throw new Error(
-      `Missing required configuration: ${env.missing.join(", ")}. ` +
-        "See .env.example.",
-    );
+    throw new Error(`Missing required configuration: ${env.missing.join(", ")}.`);
   }
   return env.env;
 }
 
-async function create(tokenName: string, lovelace: string): Promise<void> {
-  const env = requireEnv();
-  const { contract, wallet, provider } = await createGiftCardContractFromEnv({ env });
+async function lock(lovelace: string): Promise<void> {
+  const env = await requireEnv();
+  const { contract, wallet, provider } = await createAlwaysTrueContractFromEnv({ env });
 
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
-  const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
+  const unsignedTx = await contract.lockAda(lovelace);
+  const signedTx = await wallet.signTx(unsignedTx, true);
+  const txHash = await provider.submitTx(signedTx);
 
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-
-  console.log(`Gift card "${tokenName}" created.`);
+  console.log(`Locked ${lovelace} lovelace at ${contract.getScriptAddress()}.`);
   console.log(`  tx: ${txHash}`);
-  console.log("Once it is confirmed on chain, redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
+  console.log("Once confirmed on chain, unlock it with:");
+  console.log(`  npx tsx src/cli.ts unlock ${txHash}`);
 }
 
-async function redeem(createTxHash: string): Promise<void> {
-  const env = requireEnv();
-  const { contract } = await createGiftCardContractFromEnv({ env });
+async function unlock(lockTxHash: string): Promise<void> {
+  const env = await requireEnv();
+  const { contract, wallet, provider } = await createAlwaysTrueContractFromEnv({ env });
 
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
-    throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
-    );
+  const scriptUtxo = await contract.getLockedUtxo(lockTxHash);
+  if (!scriptUtxo) {
+    throw new Error(`No locked UTxO found for tx ${lockTxHash}.`);
   }
 
-  const built = await contract.redeemGiftCard(giftCardUtxo);
-  await built.sign();
-  await built.submit();
-  const { txHash } = built;
+  const unsignedTx = await contract.unlockUtxo(scriptUtxo);
+  const signedTx = await wallet.signTx(unsignedTx, true);
+  const txHash = await provider.submitTx(signedTx);
 
-  console.log("Gift card redeemed; assets released to your wallet.");
+  console.log("Unlocked funds back to your wallet.");
   console.log(`  tx: ${txHash}`);
 }
 
@@ -104,20 +75,20 @@ async function main(): Promise<void> {
     case "status":
       printStatus();
       break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
-      }
-      await create(args[0]!, args[1]!);
-      break;
-    case "redeem":
+    case "lock":
       if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
+        throw new Error("usage: lock <lovelace>");
       }
-      await redeem(args[0]!);
+      await lock(args[0]!);
+      break;
+    case "unlock":
+      if (args.length < 1) {
+        throw new Error("usage: unlock <lockTxHash>");
+      }
+      await unlock(args[0]!);
       break;
     default:
-      throw new Error(`Unknown command "${command}". Use: status | create | redeem`);
+      throw new Error(`Unknown command "${command}". Use: status | lock | unlock`);
   }
 }
 
