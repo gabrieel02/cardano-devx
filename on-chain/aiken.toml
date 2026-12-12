@@ -1,0 +1,15 @@
+name = "cardano_devx/on_chain"
+version = "0.0.0"
+compiler = "v1.1.24"
+plutus = "v3"
+license = "Apache-2.0"
+
+[repository]
+user = "cardano_devx"
+project = "on_chain"
+platform = "github"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v2.2.0"
+source = "github"
