@@ -1,16 +1,33 @@
-export const VAULT_CONFIG = {
-  network: "Preprod" as const,
-  era: "Conway" as const,
-  scriptHash: "cd35457dbffc545b23a25f5672e54ba0c86e0e465a6c9dc285943fb2",
-  scriptAddress: "addr_test1wrkyx8vxy7pf6l3pzxgkrkgfaz56zhty3fnml7pvet7r2uqa5mlr9",
-  policyId: "5bbc139a152e27bebdf4a49fc80fa881d21cf7382f652edc66589a31",
+export interface VaultConfig {
+  network: string;
+  era: string;
+  assetName: string;
+  policyId: string;
+  scriptAddress: string;
+  demeterDefaultUrl: string;
+  cardanoscanBaseUrl: string;
+  redeemerLabel: string;
+  redeemerCborHex: string;
+  sampleTxs: {
+    lock: string;
+    unlock: string;
+  };
+}
+
+export const VAULT_CONFIG: VaultConfig = {
+  network: "Preprod",
+  era: "Conway",
   assetName: "DEVX2026",
+  policyId: "5bbc139a152e27bebdf47382f652edc66589a31",
+  scriptAddress:
+    "addr_test1wp3fks27eyl7a7pq43avlayy6x2v45ve4s5nptkf7j6p2rsn470c9",
+  demeterDefaultUrl: "https://preprod.demeter.run/api/v1",
+  cardanoscanBaseUrl: "https://preprod.cardanoscan.io/transaction/",
   redeemerLabel: "Constr(0, [])",
   redeemerCborHex: "d87980",
-  cardanoscanBaseUrl: "https://preprod.cardanoscan.io/transaction/",
-  demeterDefaultUrl: "https://cardano-preprod.blockfrost-m1.dmtr.host/api/v0",
   sampleTxs: {
-    lock: "8bc7f62b4f670e5c4cbad16c0a091c60c0e17b96f8bc10ed1e8fb511ce62d0fa",
-    unlock: "6049abbab9d257803467560984b514da0609a2cf17d2d1ef332e0f2f91983f09",
+    lock: "546cc9cec1ef7273ed8352bd3d43ef1c9d8217c1000ca687a5da642210713025",
+    unlock:
+      "8bc7f62b00000000000000000000000000000000000000000000000000000000",
   },
 };

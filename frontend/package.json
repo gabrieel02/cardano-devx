@@ -9,6 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@meshsdk/core": "^2.0.1",
+    "@meshsdk/core-cst": "^2.0.1",
+    "cardano-devx-off-chain": "file:../off-chain",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -17,6 +20,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.7.2",
-    "vite": "^6.0.5"
+    "vite": "^6.0.5",
+    "vite-plugin-node-polyfills": "^0.28.0"
   }
 }
